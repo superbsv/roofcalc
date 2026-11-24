@@ -7,6 +7,7 @@ import { catApi } from '../components/catalog/CatalogNav';
 import { FDoc, FElem, FLASH_TEMPLATES, Nest, SketchEl, blankCalc, emptyDoc, fromSketch, girth, nestPlan, newElem, newId } from '../components/flashing/flashing';
 import FlashingDraw from '../components/flashing/FlashingDraw';
 import NumIn from '../components/flashing/NumIn';
+import Letterhead, { useFirm } from '../components/spec/Letterhead';
 import { specToPdf } from '../components/spec/specExport';
 import { projectsApi } from '../api/client';
 
@@ -138,6 +139,7 @@ export default function FlashingPage({ openId, forProject, onOpenProject }: { op
   const [msg, setMsg] = useState('');
   const [tpl, setTpl] = useState(1);
   const paperRef = useRef<HTMLElement>(null);
+  const firm = useFirm();
 
   const loadList = useCallback(() => { catApi('GET', '/flashings').then(d => setList(d.items || [])).catch(e => setMsg(e.message)); }, []);
   useEffect(() => { loadList(); }, [loadList]);
@@ -333,6 +335,7 @@ export default function FlashingPage({ openId, forProject, onOpenProject }: { op
 
             {/* Бланк на гнуття — його друкуємо і зберігаємо в PDF */}
             <article className="kp-paper fl-paper" ref={paperRef}>
+              <Letterhead firm={firm} hintText="Логотип і контакти компанії в шапці бланка — заповніть у «Налаштування кабінету»." />
               <h2 className="kp-paper-title">КРЕСЛЕННЯ ДОБІРНИХ ЕЛЕМЕНТІВ</h2>
               <div className="fl-paper-head">
                 <div><span>Креслення:</span> <b data-no-i18n>{cur.name}</b></div>
