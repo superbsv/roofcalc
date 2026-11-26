@@ -229,6 +229,12 @@ $fzr = function ($st) use ($fz) {
 eq(array_unique($fzr(0)), [6000], 'без розбіжки — усі стики на одній лінії');
 eq(array_slice($fzr(400), 0, 4), [6000, 5600, 6000, 5600], 'розбіжка 400 мм — стики сусідніх картин чергуються');
 
+$ml = function ($mn) use ($fz) {
+    $r = (new E($fz, ['polygon_points' => [[0, 0], [2000, 0], [2000, 6300], [0, 6300]], 'holes' => [], 'eave_overhang' => 0, 'ridge_gap' => 0, 'min_len_mm' => $mn]))->calculate();
+    return min(array_column($r['placements'], 'length'));
+};
+ok($ml(0) >= 500 && $ml(1200) >= 1200, 'фальц: мінімальна довжина листа з проекту (' . $ml(0) . ' → ' . $ml(1200) . ')');
+
 echo "Немає допустимого рішення\n";
 $tight = $calc([], ['max_length' => 440, 'min_length' => 400]);   // допустимі лише 400…440 (r 50…90)
 ok(isset($tight['tech_ok']), 'розрахунок не падає');

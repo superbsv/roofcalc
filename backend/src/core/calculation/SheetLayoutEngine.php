@@ -78,6 +78,8 @@ class SheetLayoutEngine
         $this->k           = (int)($slope['eave_overhang'] ?? 0);
         $this->pk          = max(0, (int)($slope['ridge_gap'] ?? 0));
         $this->lmin        = max(1, (int)$profile['min_length']);
+        // клік-фальц: мінімальна довжина листа задається в проекті (у кожного заводу своя)
+        if (($profile['type'] ?? '') === 'falts' && (int)($slope['min_len_mm'] ?? 0) > 0) $this->lmin = (int)$slope['min_len_mm'];
         $this->lmax        = max($this->lmin, (int)$profile['max_length']);
         $this->wave        = $this->type === 'tile' ? (int)($profile['wave_step'] ?? 0) : 0;
         $this->round       = (int)($profile['round_step'] ?? 0) ?: (int)($profile['cut_step'] ?? 0);

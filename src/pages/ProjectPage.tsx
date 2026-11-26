@@ -291,13 +291,14 @@ export default function ProjectPage({ projectId, onOpenFlashing }: Props) {
     const body: Partial<Slope> = {
       material_profile_id: material.id, eave_overhang: st.k ?? 0, ridge_gap: st.pk ?? 0, calc_mode: modeOf(st),
       stagger_mm: settings.calc_type === 'falts' ? (st.stagger ?? 400) : 0,
+      min_len_mm: settings.calc_type === 'falts' ? (st.falt_min || 0) : 0,
       element_kind: ct?.facade ? 'facade' : 'roof',
     };
     const updated: Slope[] = [];
     for (const s of slopes) {
       const same = !force && !roundChanged && s.material_profile_id === body.material_profile_id && s.eave_overhang === body.eave_overhang
         && s.ridge_gap === body.ridge_gap && (s.calc_mode || 'order') === body.calc_mode
-        && (s.stagger_mm || 0) === (body.stagger_mm || 0);
+        && (s.stagger_mm || 0) === (body.stagger_mm || 0) && (s.min_len_mm || 0) === (body.min_len_mm || 0);
       if (same) { updated.push(s); continue; }
       // інший матеріал — стик і зсув по вертикалі від старого листа вже не підходять
       const b = s.material_profile_id !== body.material_profile_id ? { ...body, joint_y: null, v_shift: 0 } as Partial<Slope> : body;
@@ -327,6 +328,7 @@ export default function ProjectPage({ projectId, onOpenFlashing }: Props) {
       eave_overhang: st.k ?? 0, ridge_gap: st.pk ?? 0, laying_direction: st.direction || 'right_left',
       material_profile_id: st.material_id, calc_mode: modeOf(st), element_kind: ct?.facade ? 'facade' : 'roof',
       stagger_mm: st.calc_type === 'falts' ? (st.stagger ?? 400) : 0,
+      min_len_mm: st.calc_type === 'falts' ? (st.falt_min || 0) : 0,
     };
   }
 
@@ -1172,6 +1174,14 @@ function MaterialPanel({ m, ct, settings, setSettings, edit, onChange }: {
               Величина зміщення (розбіжка), мм
               <input className="form-control" type="number" min={0} max={5000} step={50} value={settings.stagger ?? 400}
                 onChange={e => setSettings(s => ({ ...s, stagger: Math.max(0, +e.target.value || 0) }))} />
+            </label>
+          )}
+          {ct === 'falts' && (
+            <label title="У кожного заводу своя мінімальна довжина листа. Порожньо — з картки матеріалу">
+              Мінімальна довжина листа, м
+              <input className="form-control" type="number" min={0.1} max={20} step={0.05}
+                value={settings.falt_min ? settings.falt_min / 1000 : ''} placeholder={m.min_length ? String(m.min_length / 1000) : ''}
+                onChange={e => { const v = Math.round((+e.target.value || 0) * 1000); setSettings(s => ({ ...s, falt_min: v > 0 ? v : null })); }} />
             </label>
           )}
           <label>Повна ширина листа, м{mf('full_width', m.full_width, 'm', v => ({ side_overlap: Math.max(0, v - (m.useful_width || 0)) }))}</label>

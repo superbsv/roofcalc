@@ -157,6 +157,7 @@ export interface ProjectSettings {
   supply?: 'order' | 'stock'; stock_variant?: 1 | 2 | 3;
   k?: number; pk?: number;
   stagger?: number;   // фальц: розбіжка стиків, мм (за замовчуванням 400)
+  falt_min?: number | null;  // фальц: мінімальна довжина листа, мм (null — з картки матеріалу)
   direction?: 'left_right' | 'right_left';
   extra_items?: { name: string; unit: string; qty: number | null }[];   // додаткові позиції специфікації
   spec_note?: string;                                                    // примітка до специфікації
@@ -202,6 +203,7 @@ export interface Slope {
   rows_count?: number | null;         // ⇕ висота ряду (дільник Lmax станд.), 0 — авто
   v_shift?: number | null;            // зсув листів по вертикалі, мм
   stagger_mm?: number | null;         // фальц: розбіжка стиків сусідніх картин, мм
+  min_len_mm?: number | null;         // фальц: мінімальна довжина листа, мм
   sheet_edits?: SheetEdits | null;    // ручні правки листів у «Укладці»
   split_forced?: boolean | number | null; // стик на вимогу, навіть коли вистачає одного листа
   snap_off?: boolean | number | null;     // Snap вимкнено: довжини не підганяються під зони заводського різу
