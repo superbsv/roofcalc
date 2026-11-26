@@ -219,6 +219,16 @@ $tr = $tE($tB); $rr = (new E(['type' => 'tile', 'name' => 'T', 'full_width' => 1
 $low = array_filter($rr['placements'], function ($q) { return $q['row_index'] === 0; });
 ok($rr['std_base_mm'] === 70 && !array_filter($low, function ($q) { return ($q['length'] - 70) % 350 !== 0; }), 'Преміум: нижній лист завершений (350·n + 70): ' . implode(', ', array_unique(array_column($low, 'length'))));
 
+echo "Фальц: розбіжка стиків у шаховому порядку\n";
+$fz = ['type' => 'falts', 'name' => 'Клік', 'full_width' => 550, 'useful_width' => 515, 'length_overlap' => 200, 'min_length' => 500, 'max_length' => 6000, 'round_step' => 10];
+$fzr = function ($st) use ($fz) {
+    $r = (new E($fz, ['polygon_points' => [[0, 0], [3000, 0], [3000, 9000], [0, 9000]], 'holes' => [], 'eave_overhang' => 0, 'ridge_gap' => 0, 'stagger_mm' => $st]))->calculate();
+    $j = []; foreach ($r['placements'] as $p) if ($p['row_index'] === 0) $j[$p['col_index']] = $p['y'] + $p['length'];
+    ksort($j); return array_values($j);
+};
+eq(array_unique($fzr(0)), [6000], 'без розбіжки — усі стики на одній лінії');
+eq(array_slice($fzr(400), 0, 4), [6000, 5600, 6000, 5600], 'розбіжка 400 мм — стики сусідніх картин чергуються');
+
 echo "Немає допустимого рішення\n";
 $tight = $calc([], ['max_length' => 440, 'min_length' => 400]);   // допустимі лише 400…440 (r 50…90)
 ok(isset($tight['tech_ok']), 'розрахунок не падає');

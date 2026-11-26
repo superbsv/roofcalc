@@ -290,12 +290,14 @@ export default function ProjectPage({ projectId, onOpenFlashing }: Props) {
     const roundChanged = prevRound !== (st.round_step ?? null); // інше округлення — перерахувати всі скати
     const body: Partial<Slope> = {
       material_profile_id: material.id, eave_overhang: st.k ?? 0, ridge_gap: st.pk ?? 0, calc_mode: modeOf(st),
+      stagger_mm: settings.calc_type === 'falts' ? (st.stagger ?? 400) : 0,
       element_kind: ct?.facade ? 'facade' : 'roof',
     };
     const updated: Slope[] = [];
     for (const s of slopes) {
       const same = !force && !roundChanged && s.material_profile_id === body.material_profile_id && s.eave_overhang === body.eave_overhang
-        && s.ridge_gap === body.ridge_gap && (s.calc_mode || 'order') === body.calc_mode;
+        && s.ridge_gap === body.ridge_gap && (s.calc_mode || 'order') === body.calc_mode
+        && (s.stagger_mm || 0) === (body.stagger_mm || 0);
       if (same) { updated.push(s); continue; }
       // інший матеріал — стик і зсув по вертикалі від старого листа вже не підходять
       const b = s.material_profile_id !== body.material_profile_id ? { ...body, joint_y: null, v_shift: 0 } as Partial<Slope> : body;
@@ -324,6 +326,7 @@ export default function ProjectPage({ projectId, onOpenFlashing }: Props) {
       name: `${ct?.facade ? 'Фасад' : 'Скат'} ${n}`, polygon_points: [], holes: [], slope_angle: ct?.facade ? 90 : 30,
       eave_overhang: st.k ?? 0, ridge_gap: st.pk ?? 0, laying_direction: st.direction || 'right_left',
       material_profile_id: st.material_id, calc_mode: modeOf(st), element_kind: ct?.facade ? 'facade' : 'roof',
+      stagger_mm: st.calc_type === 'falts' ? (st.stagger ?? 400) : 0,
     };
   }
 
@@ -1164,6 +1167,13 @@ function MaterialPanel({ m, ct, settings, setSettings, edit, onChange }: {
           <label>Перекриття замкове ПЗ, м{mf('length_overlap', m.length_overlap)}</label>
           {ct === 'tile' && <label>Довжина хвилі, м{mf('wave_step', m.wave_step)}</label>}
           <label>Карнизний звис К, мм{num('k')}</label>
+          {ct === 'falts' && (
+            <label title="Стики сусідніх картин зсуваються на цю величину — у шаховому порядку. 0 — усі стики на одній лінії">
+              Величина зміщення (розбіжка), мм
+              <input className="form-control" type="number" min={0} max={5000} step={50} value={settings.stagger ?? 400}
+                onChange={e => setSettings(s => ({ ...s, stagger: Math.max(0, +e.target.value || 0) }))} />
+            </label>
+          )}
           <label>Повна ширина листа, м{mf('full_width', m.full_width, 'm', v => ({ side_overlap: Math.max(0, v - (m.useful_width || 0)) }))}</label>
           <label>Корисна ширина листа, м{mf('useful_width', m.useful_width, 'm', v => ({ side_overlap: Math.max(0, (m.full_width || 0) - v) }))}</label>
           {fixed && <label>Довжина листа, м{mf('max_length', m.max_length, 'm', v => ({ min_length: v }))}</label>}

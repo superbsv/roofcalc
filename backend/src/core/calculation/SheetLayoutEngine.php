@@ -450,13 +450,28 @@ class SheetLayoutEngine
         $lines = [];
         for ($y = $joint; $y < $maxTop && count($lines) < 60; $y += $step) $lines[] = $y;
 
+        // Фальц: стики сусідніх картин — у шаховому порядку (як у КП «Величина зміщення (розбіжка)»):
+        // кожна друга колонка ділиться лініями, зсунутими на розбіжку вгору (або вниз, якщо нижній лист
+        // тоді перевищить Lmax станд.). 0 — усі стики на одній лінії.
+        $stagger = ($this->profile['type'] ?? '') === 'falts' ? max(0, (int)($this->slope['stagger_mm'] ?? 0)) : 0;
+        $linesOdd = $lines;
+        if ($stagger > 0) {
+            $sgn = $joint + $stagger <= $hi ? 1 : ($joint - $stagger >= $lo ? -1 : 0);
+            if ($sgn === 0) $this->warnings[] = sprintf('Розбіжку стиків %.3f м не вдалося застосувати: не вистачає довжини листа', $stagger / 1000);
+            else {
+                $linesOdd = [];
+                for ($y = $joint + $sgn * $stagger; $y < $maxTop && count($linesOdd) < 60; $y += $step) $linesOdd[] = $y;
+            }
+        }
+
         foreach ($columns as $i => $col) {
             $need = $col['need'];
             $bot = $col['bottom'];
             $top = $bot + $need;
+            $colLines = ((int)($col['col'] ?? $i)) % 2 ? $linesOdd : $lines;
             // перша лінія, вище низу колонки щонайменше на Lmin
             $first = null;
-            foreach ($lines as $ly) { if ($ly > $bot + $this->lmin - 1 && $ly < $top) { $first = $ly; break; } }
+            foreach ($colLines as $ly) { if ($ly > $bot + $this->lmin - 1 && $ly < $top) { $first = $ly; break; } }
             $atEave = abs($bot - $eave) <= 1;
             if ($first === null && $atEave && $baseLine < $bot) {   // колонка біля карниза — низ на спільній лінії
                 $this->colStart[$i] = $baseLine;

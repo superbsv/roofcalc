@@ -28,6 +28,7 @@ class SlopesController
         Database::ensureColumn('slopes', 'edge_types', 'TEXT NULL');
         // Елемент покрівлі (скат) або фасад — як у провіднику «Кровля Профи»
         Database::ensureColumn('slopes', 'element_kind', "VARCHAR(16) NOT NULL DEFAULT 'roof'");
+        Database::ensureColumn('slopes', 'stagger_mm', 'INT NULL');   // фальц: розбіжка стиків сусідніх картин, мм
         Database::ensureMaterialSchema();
     }
 
@@ -255,6 +256,7 @@ class SlopesController
             ]
         );
 
+        if (!empty($body['stagger_mm'])) Database::query('UPDATE slopes SET stagger_mm = ? WHERE id = ?', [min(5000, max(0, (int)$body['stagger_mm'])) ?: null, $id]);
         $slope = self::decodeSlope(Database::fetchOne('SELECT * FROM slopes WHERE id = ?', [$id]));
 
         $this->json(['slope' => $slope], 201);
@@ -276,7 +278,7 @@ class SlopesController
         }
 
         $allowed = ['name','polygon_points','holes','edge_types','element_kind','calc_mode','slope_angle','eave_side','ridge_side',
-                    'laying_direction','eave_overhang','ridge_gap','sort_order','joint_y','round_step','layout_shift','split_forced','v_shift','rows_count',
+                    'laying_direction','eave_overhang','ridge_gap','sort_order','joint_y','round_step','layout_shift','split_forced','v_shift','rows_count','stagger_mm',
                     'material_profile_id','material_color','material_coating','material_thickness','sheet_edits','snap_off'];
 
         foreach ($allowed as $f) {
@@ -294,6 +296,10 @@ class SlopesController
                 $fields[] = "$f = ?";
                 $v = (int)($body[$f] ?? 0);
                 $params[] = $v <= 1 ? null : min(20, $v);
+            } elseif ($f === 'stagger_mm') {
+                $fields[] = "$f = ?";
+                $v = ($body[$f] === null || $body[$f] === '') ? 0 : (int)$body[$f];
+                $params[] = $v <= 0 ? null : min(5000, $v);
             } elseif ($f === 'v_shift') {
                 $fields[] = "$f = ?";
                 $v = ($body[$f] === null || $body[$f] === '') ? 0 : (int)$body[$f];
