@@ -193,8 +193,12 @@ export async function saveSlopesImage(slopes: SlopeForImage[], fmt: 'png' | 'jpg
 /** Кожен скат — окремим файлом (стільки файлів, скільки скатів) */
 export async function saveEachSlopeImage(slopes: SlopeForImage[], fmt: 'png' | 'jpg', prefix: string, subtitle = '') {
   if (!slopes.length) throw new Error(t('Немає розрахованих скатів'));
+  const used = new Set<string>();
   for (const sl of slopes) {
-    downloadBlob(await slopesImageBlob([sl], fmt, subtitle), imageFileName(`${prefix} - ${sl.name}`, fmt));
+    let f = imageFileName(`${prefix} - ${sl.name}`, fmt);
+    for (let i = 2; used.has(f); i++) f = imageFileName(`${prefix} - ${sl.name} (${i})`, fmt); // i18n-ignore
+    used.add(f);
+    downloadBlob(await slopesImageBlob([sl], fmt, subtitle), f);
     await new Promise(r => setTimeout(r, 350));   // браузер не відкидає завантаження, що йдуть підряд
   }
 }

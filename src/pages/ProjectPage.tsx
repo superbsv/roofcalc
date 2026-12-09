@@ -411,6 +411,13 @@ export default function ProjectPage({ projectId, onOpenFlashing }: Props) {
     laying_direction: s.laying_direction, material_profile_id: s.material_profile_id, calc_mode: s.calc_mode,
   });
 
+  // Унікальна назва копії: «Скат 3» → «Скат 3 (1)», далі (2), (3)… — щоб скати не дублювались
+  const uniqueSlopeName = (name: string) => {
+    const base = name.replace(/\s*\((?:\d+|копія|дзеркально)\)\s*$/i, '').trim() || name;
+    const taken = new Set(slopes.map(x => x.name.trim().toLowerCase()));
+    for (let i = 1; ; i++) { const n = `${base} (${i})`; if (!taken.has(n.toLowerCase())) return n; } // i18n-ignore
+  };
+
   const renumber = async (list: Slope[]) => {
     const out: Slope[] = [];
     for (let i = 0; i < list.length; i++) {
@@ -422,14 +429,14 @@ export default function ProjectPage({ projectId, onOpenFlashing }: Props) {
 
   const mirrorSlope = (s: Slope) => run('mirror', async () => {
     const m = mirrorElement(s.polygon_points, s.edge_types || [], s.holes || []);
-    const r = await slopesApi.create(projectId, { ...slopeCopyBody(s, `${s.name} (дзеркально)`), polygon_points: m.pts, edge_types: m.edgeTypes, holes: m.holes });
+    const r = await slopesApi.create(projectId, { ...slopeCopyBody(s, uniqueSlopeName(s.name)), polygon_points: m.pts, edge_types: m.edgeTypes, holes: m.holes });
     setSlopes(prev => [...prev, r.slope]);
     goSlope(r.slope.id);
   });
 
   // Копія ската одразу після нього: контур, вирізи, сторони, матеріал і вся розкладка (зсуви, ряди, ручні правки)
   const duplicateSlope = (s: Slope) => run('dup', async () => {
-    const r = await slopesApi.create(projectId, slopeCopyBody(s, `${s.name} (копія)`));
+    const r = await slopesApi.create(projectId, slopeCopyBody(s, uniqueSlopeName(s.name)));
     const layout: Partial<Slope> = {};
     (['layout_shift', 'v_shift', 'rows_count', 'joint_y', 'split_forced', 'round_step', 'sheet_edits'] as const).forEach(k => {
       const v = (s as any)[k]; if (v !== undefined && v !== null && !(Array.isArray(v) && !v.length)) (layout as any)[k] = v;
@@ -451,7 +458,7 @@ export default function ProjectPage({ projectId, onOpenFlashing }: Props) {
   });
 
   const pasteSlope = (targetId: number, where: 'before' | 'after') => clip && run('paste', async () => {
-    const r = await slopesApi.create(projectId, slopeCopyBody(clip, clip.name));
+    const r = await slopesApi.create(projectId, slopeCopyBody(clip, slopes.some(x => x.name === clip.name) ? uniqueSlopeName(clip.name) : clip.name));
     const list = slopes.filter(s => s.id !== r.slope.id);
     const at = list.findIndex(s => s.id === targetId) + (where === 'after' ? 1 : 0);
     list.splice(at, 0, r.slope);
@@ -1298,7 +1305,11 @@ function Specification({ project, settings, slopes, material, items, projectId, 
       const { slopesImageBlob, saveZip, imageFileName, fileSafe } = await import('../components/layout/slopeImage');
       const base = fileSafe(`${project?.name || 'ROOFKIT'} №${settings.order_no || projectId}`);
       const files: Record<string, Blob> = {};
-      for (const sl of calcSlopes()) files[`${t('Скати')}/${imageFileName(sl.name, 'png')}`] = await slopesImageBlob([sl], 'png', project?.name || '');
+      for (const sl of calcSlopes()) {
+        let k = `${t('Скати')}/${imageFileName(sl.name, 'png')}`;
+        for (let i = 2; files[k]; i++) k = `${t('Скати')}/${imageFileName(`${sl.name} (${i})`, 'png')}`; // i18n-ignore
+        files[k] = await slopesImageBlob([sl], 'png', project?.name || '');
+      }
       const pdf = await specToPdf(paperRef.current, base, true);
       if (pdf) files[`${base}.pdf`] = pdf;
       files[`${base}.roofkit`] = await projectFileBlob(projectId);
