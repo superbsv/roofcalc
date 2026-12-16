@@ -49,6 +49,15 @@ export async function specToPdf(paper: HTMLElement, name: string, asBlob = false
       }
       pages.push([y, end]); y = end;
     }
+    // Основний шлях — векторний PDF (справжній текст, чіткий за будь-якого збільшення);
+    // якщо щось пішло не так (шрифт не завантажився тощо) — запасний: знімки сторінок
+    try {
+      const { vectorPdf } = await import('./vectorPdf');
+      const vp = await vectorPdf(clone, W, pages, margin);
+      if (asBlob) return vp.output('blob');
+      vp.save(fileSafe(name) + '.pdf');
+      return;
+    } catch (e) { console.warn('vector PDF failed, raster fallback', e); }
     // html2canvas міряє базову лінію шрифту через <img> без класу; глобальне «img { display: block }» ламає замір —
     // і текст у PDF зсувається вниз до лінії таблиці. На час знімка повертаємо таким img звичайне розміщення.
     const fix = document.createElement('style');
