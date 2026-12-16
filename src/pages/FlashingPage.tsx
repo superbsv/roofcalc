@@ -8,8 +8,14 @@ import { FDoc, FElem, FLASH_TEMPLATES, Nest, SketchEl, blankCalc, emptyDoc, from
 import FlashingDraw from '../components/flashing/FlashingDraw';
 import NumIn from '../components/flashing/NumIn';
 import Letterhead, { useFirm } from '../components/spec/Letterhead';
+import { TILE_TEMPLATES } from '../components/flashing/flashingCatalog';
+
 import { specToPdf } from '../components/spec/specExport';
 import { projectsApi } from '../api/client';
+
+// Усі шаблони: типові + каталог «Тайл»; значення в списку — «група:індекс»
+const TPL_GROUPS = [{ group: 'Типові', items: FLASH_TEMPLATES }, ...TILE_TEMPLATES];
+const tplElem = (k: string) => { const [g, i] = k.split(':').map(Number); const t: any = { ...TPL_GROUPS[g].items[i] }; delete t.catW; return newElem(t); };
 
 interface ListRow { id: number; name: string; client_name?: string | null; updated_at: string; user_name?: string | null; items_count: number; project_id?: number | null; project_name?: string | null }
 interface Cur { id?: number; name: string; client_name: string; project_id: number | null; data: FDoc }
@@ -137,7 +143,7 @@ export default function FlashingPage({ openId, forProject, onOpenProject }: { op
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState('');
-  const [tpl, setTpl] = useState(1);
+  const [tpl, setTpl] = useState('0:1');
   const paperRef = useRef<HTMLElement>(null);
   const firm = useFirm();
 
@@ -314,10 +320,12 @@ export default function FlashingPage({ openId, forProject, onOpenProject }: { op
               ))}
               <div className="card fl-add">
                 <span>Додати елемент:</span>
-                <select className="form-control" value={tpl} onChange={e => setTpl(+e.target.value)}>
-                  {FLASH_TEMPLATES.map((t, i) => <option key={i} value={i}>{t.name}</option>)}
+                <select className="form-control" value={tpl} onChange={e => setTpl(e.target.value)}>
+                  {TPL_GROUPS.map((g, gi) => <optgroup key={gi} label={g.group}>
+                    {g.items.map((t, i) => <option key={i} value={`${gi}:${i}`}>{t.name}</option>)}
+                  </optgroup>)}
                 </select>
-                <button className="btn btn-primary btn-sm" onClick={() => setItems([...items, newElem(FLASH_TEMPLATES[tpl])])}>+ Додати</button>
+                <button className="btn btn-primary btn-sm" onClick={() => setItems([...items, tplElem(tpl)])}>+ Додати</button>
                 <button className="btn btn-secondary btn-sm" onClick={() => setItems([...items, { ...newElem(FLASH_TEMPLATES[0]), name: 'Новий елемент', segs: [] }])}>✎ Накреслити з нуля</button>
                 <button className="btn btn-secondary btn-sm" disabled={busy === 'photo'} onClick={() => photoRef.current?.click()} title="Сфотографуйте ескіз від руки — креслення з'явиться автоматично">{busy === 'photo' ? 'Розпізнаю фото…' : '📷 З фото ескізу'}</button>
                 <input ref={photoRef} type="file" accept="image/*" multiple hidden onChange={ev => fromPhoto(ev.target.files)} />
