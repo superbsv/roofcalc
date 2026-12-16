@@ -4,8 +4,9 @@
 // тож таблиця сторін і креслення завжди збігаються.
 // ============================================
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Core, FElem, HEM_LEN, Hem, LabelReq, Pt, angOffset, coreHeads, placeLabels, textBox, corePts, joinCore, outerSides, ptsToCore, splitCore } from './flashing';
+import { Core, FElem, HEM_LEN, Hem, Pt, coreHeads, corePts, joinCore, outerSides, ptsToCore, splitCore } from './flashing';
 import NumIn from './NumIn';
+import { Callout, DimAngle, DimSide, layoutDims } from './dimLayout';
 
 type Pop = { kind: 'seg' | 'pt'; idx: number; x: number; y: number } | null;
 interface View { k: number; tx: number; ty: number }
@@ -304,141 +305,32 @@ export default function FlashingDraw({ e, onChange = NOP, hi = -1, setHi = NOP, 
 
   const scr = (h: number): Pt => [Math.cos(h), -Math.sin(h)];             // напрям на екрані
   const scrN = (h: number, side: number): Pt => [-Math.sin(h) * side, -Math.cos(h) * side];   // ліва нормаль на екрані × side
-  // ---- позначення як на кресленні: розмірні лінії з виносними й стрілками (зовні), кути (всередині),
-  //      розмір завальцювання, виноска RAL з полицею — усе без перетинів з лініями, точками і між собою ----
+  // ---- позначення як на робочому кресленні (див. dimLayout) ----
   const labels = (() => {
-    type Kind = 'ang' | 'dim' | 'ral';
-    type L = LabelReq & { t: string; cls: string; key: string; kind: Kind; A?: Pt; B?: Pt; rot?: number; tw?: number; sx?: number };
-    const out: L[] = [];
-    // кути — першими, по бісектрисі всередині загину
-    core.segs.slice(0, -1).forEach((q, i) => {
-      if (q.ang >= 179.95) return;
-      const at = S(pts[i + 1]), u1 = scr(heads[i]), u2 = scr(heads[i + 1]);
-      let bx = -u1[0] + u2[0], by = -u1[1] + u2[1];
-      const bl = Math.hypot(bx, by);
-      if (bl < 1e-6) { bx = -u1[1]; by = u1[0]; } else { bx /= bl; by /= bl; }
-      const t = r1(q.ang) + '°', bb = textBox(t, 10);
-      out.push({ key: 'a' + i, t, cls: 'fd-ang', kind: 'ang', ax: at[0], ay: at[1], nx: bx, ny: by, d: angOffset(t, 10, q.ang), w: bb.w, h: bb.h, tanK: 3 });
-    });
-    // розмір: текст уздовж розмірної лінії, із зовнішнього боку
-    const dim = (key: string, A: Pt, B: Pt, n: Pt, t: string, cls: string, dl0: number) => {
-      const L = Math.hypot(B[0] - A[0], B[1] - A[1]); if (L < 1) return;
-      const ux = (B[0] - A[0]) / L, uy = (B[1] - A[1]) / L;
-      let rot = deg(Math.atan2(uy, ux)); if (rot > 90.01) rot -= 180; if (rot <= -90.01) rot += 180;
-      const bb = textBox(t, FS), c = Math.abs(Math.cos(rad(rot))), sn = Math.abs(Math.sin(rad(rot)));
-      // короткий розмір — текст за кінцем розмірної лінії
-      const shift = L < bb.w + 12 ? L / 2 + bb.w / 2 + 8 : 0;
-      out.push({ key, t, cls, kind: 'dim', A, B, rot, ax: (A[0] + B[0]) / 2 + ux * shift, ay: (A[1] + B[1]) / 2 + uy * shift, nx: n[0], ny: n[1],
-        d: dl0 + FS / 2 + 2, w: c * bb.w + sn * bb.h, h: sn * bb.w + c * bb.h });
-    };
     const outer = outerSides(core.segs, pts, heads, (-e.paint) as 1 | -1);
-    core.segs.forEach((q, i) => dim('d' + i, S(pts[i]), S(pts[i + 1]), scrN(heads[i], outer[i]), String(r1(q.len)), 'fd-dim' + (hi === fullIdx(i) ? ' on' : ''), 14));
-    // завальцювання — розмір із зовнішнього боку петлі
-    ([[hemSG, core.hemS, 'dhs'], [hemEG, core.hemE, 'dhe']] as const).forEach(([g, hm, key]) => {
-      if (!g || !hm) return;
-      const F = S(g.fold), C = S(g.core);
-      let nx = F[0] - C[0], ny = F[1] - C[1]; const l = Math.hypot(nx, ny) || 1; nx /= l; ny /= l;
-      dim(key, S(g.a), S(g.b), [nx, ny], String(r1(hm.len)), 'fd-dim', 10);
+    const sides: DimSide[] = core.segs.map((q, i) => ({ key: 'd' + i, A: S(pts[i]), B: S(pts[i + 1]), n: scrN(heads[i], outer[i]), text: String(r1(q.len)), cls: 'fd-dim' + (hi === fullIdx(i) ? ' on' : '') }));
+    const angles: DimAngle[] = [];
+    core.segs.slice(0, -1).forEach((q, i) => {
+      if (q.ang >= 179.95 || q.ang < 1) return;
+      const u1 = scr(heads[i]), u2 = scr(heads[i + 1]);
+      angles.push({ key: 'a' + i, at: S(pts[i + 1]), u1: [-u1[0], -u1[1]], u2, text: r1(q.ang) + '°' });
     });
-    // фарбований бік — виноска зі стрілкою і полицею «RAL»
+    const callouts: Callout[] = [];
+    ([[hemSG, core.hemS, 'hs'], [hemEG, core.hemE, 'he']] as const).forEach(([g, hm, key]) => {
+      if (!g || !hm) return;
+      const A = S(g.a), B = S(g.b), F = S(g.fold), C = S(g.core);
+      let nx = F[0] - C[0], ny = F[1] - C[1]; const l = Math.hypot(nx, ny) || 1; nx /= l; ny /= l;
+      callouts.push({ key, tip: [(A[0] + B[0]) / 2 + nx * 2, (A[1] + B[1]) / 2 + ny * 2], dir: [nx, ny], text: String(r1(hm.len)), cls: 'fd-dim', fs: FS });
+    });
     if (core.segs.length) {
       const sc = (i: number) => core.segs[i].len * (outer[i] !== e.paint ? 10 : 1);   // краще там, де розмір з іншого боку
       let m = 0; core.segs.forEach((q, i) => { if (sc(i) > sc(m)) m = i; });
       const A = S(pts[m]), B = S(pts[m + 1]), n = scrN(heads[m], e.paint);
-      const P: Pt = [A[0] + (B[0] - A[0]) * 0.3, A[1] + (B[1] - A[1]) * 0.3];
-      const bb = textBox('RAL', RAL_FS), tw = bb.w + 8, sx = n[0] >= 0 ? 1 : -1;
-      // напрям виноски — навскіс від лінії (нормаль + трохи вгору)
-      let lx = n[0] + sx * 0.5, ly = n[1] - 0.5; const ll = Math.hypot(lx, ly); lx /= ll; ly /= ll;
-      out.push({ key: 'pm', t: 'RAL', cls: 'fd-ral', kind: 'ral', ax: P[0] + sx * tw / 2, ay: P[1] - RAL_FS / 2 - 2, nx: lx, ny: ly, d: 46, w: tw, h: bb.h + 4, tw, sx, A: P, B: n });
+      callouts.push({ key: 'ral', tip: [A[0] + (B[0] - A[0]) * 0.3 + n[0] * 1.5, A[1] + (B[1] - A[1]) * 0.3 + n[1] * 1.5], dir: n, text: 'RAL', cls: 'fd-ral', fs: RAL_FS });
     }
-    const lines: [Pt, Pt][] = core.segs.map((_, i) => [S(pts[i]), S(pts[i + 1])]);
-    [hemSG, hemEG].forEach(g => { if (g) lines.push([S(g.a), S(g.b)], [S(g.fold), S(g.core)]); });
-    // спершу кути й розміри; потім RAL — з урахуванням розмірних і виносних ліній, щоб виноска на них не залазила
-    // спершу розміри, потім кути — кут обходить і підписи розмірів, і їхні розмірні / виносні лінії
-    const dimsL = out.filter(l => l.kind === 'dim'), angsL = out.filter(l => l.kind === 'ang'), ral = out.filter(l => l.kind === 'ral');
-    const ptsS = still ? [] : pts.map(S);
-    const posDims = placeLabels(lines, ptsS, dimsL);
-    const dimObst: [Pt, Pt][] = [];
-    dimsL.forEach((l, i) => {
-      const [x, y] = posDims[i], A = l.A!, B = l.B!;
-      const tn = (x - (A[0] + B[0]) / 2) * l.nx + (y - (A[1] + B[1]) / 2) * l.ny, dl = Math.max(6, tn - FS / 2 - 2) + 3;
-      const A2: Pt = [A[0] + l.nx * dl, A[1] + l.ny * dl], B2: Pt = [B[0] + l.nx * dl, B[1] + l.ny * dl];
-      dimObst.push([A, A2], [B, B2], [A2, B2]);
-    });
-    const posAngs = placeLabels([...lines, ...dimObst], ptsS, angsL, dimsL.map((l, i) => ({ x: posDims[i][0], y: posDims[i][1], w: l.w, h: l.h })));
-    const main = [...dimsL, ...angsL], posMain = [...posDims, ...posAngs];
-    const obst: [Pt, Pt][] = [...lines];
-    main.forEach((l, i) => {
-      const [x, y] = posMain[i];
-      // рамка вже поставленого підпису
-      const hw = l.w / 2 + 2, hh = l.h / 2 + 2;
-      obst.push([[x - hw, y - hh], [x + hw, y - hh]], [[x + hw, y - hh], [x + hw, y + hh]], [[x + hw, y + hh], [x - hw, y + hh]], [[x - hw, y + hh], [x - hw, y - hh]]);
-      if (l.kind !== 'dim') return;
-      const A = l.A!, B = l.B!;
-      const tn = (x - (A[0] + B[0]) / 2) * l.nx + (y - (A[1] + B[1]) / 2) * l.ny, dl = Math.max(6, tn - FS / 2 - 2) + 3;
-      const A2: Pt = [A[0] + l.nx * dl, A[1] + l.ny * dl], B2: Pt = [B[0] + l.nx * dl, B[1] + l.ny * dl];
-      obst.push([A, A2], [B, B2], [A2, B2]);
-    });
-    const posRal = ral.map(r => {
-      // шукаємо місце: відстань і напрям виноски (навскіс у обидва боки), поки підпис і сама виноска нічого не перетинають
-      const P = r.A!, seg = (a: Pt, b: Pt, c: Pt, d: Pt) => {
-        const o = (p: Pt, q: Pt, t: Pt) => Math.sign((q[0] - p[0]) * (t[1] - p[1]) - (q[1] - p[1]) * (t[0] - p[0]));
-        return o(a, b, c) !== o(a, b, d) && o(c, d, a) !== o(c, d, b);
-      };
-      // оцінка: перетин підпису з будь-чим — неприпустимо; перетин виноски — штраф; вихід за полотно — неприпустимо
-      let best: { x: number; y: number; sx: number; sc: number } | null = null;
-      for (const d of [46, 56, 66, 78, 92, 110]) for (const sw of [1, -1]) {
-        const sx = r.sx! * sw, n0 = r.B!;
-        let lx = n0[0] + sx * 0.5, ly = n0[1] - 0.5; const ll = Math.hypot(lx, ly) || 1; lx /= ll; ly /= ll;
-        const x = P[0] + sx * r.tw! / 2 + lx * d, y = P[1] - RAL_FS / 2 - 2 + ly * d;
-        if (x - r.w / 2 < 2 || x + r.w / 2 > W - 2 || y - r.h / 2 < 2 || y + r.h / 2 > H - 2) continue;
-        const Q: Pt = [x - sx * r.tw! / 2, y + RAL_FS / 2 + 2];
-        const box: [Pt, Pt][] = [[[x - r.w / 2, y - r.h / 2], [x + r.w / 2, y + r.h / 2]], [[x + r.w / 2, y - r.h / 2], [x - r.w / 2, y + r.h / 2]]];
-        if (obst.some(o => box.some(b => seg(b[0], b[1], o[0], o[1])))) continue;
-        const pEnd: Pt = [P[0] + (Q[0] - P[0]) * 0.08, P[1] + (Q[1] - P[1]) * 0.08];   // біля вістря дотик до своєї лінії — нормально
-        const cross = obst.filter(o => seg(pEnd, Q, o[0], o[1])).length;
-        const sc = cross * 1000 + d + (sw < 0 ? 5 : 0);
-        if (!best || sc < best.sc) best = { x, y, sx, sc };
-      }
-      return best || { x: r.ax + r.nx * 46, y: r.ay + r.ny * 46, sx: r.sx! };
-    });
-    let ri = 0;
-    const pos: Pt[] = out.map(l => l.kind === 'ral' ? [posRal[ri++].x, posRal[ri - 1].y] as Pt : posMain[main.indexOf(l)]);
-    ri = 0;
-    out.forEach(l => { if (l.kind === 'ral') l.sx = posRal[ri++].sx; });
-    const arrow = (tip: Pt, dx: number, dy: number, k: string) => {   // (dx, dy) — від вістря назад
-      const a = 6, b = 1.8;
-      return <path key={k} d={`M${tip[0]},${tip[1]} L${tip[0] + dx * a - dy * b},${tip[1] + dy * a + dx * b} L${tip[0] + dx * a + dy * b},${tip[1] + dy * a - dx * b} Z`} className="fd-arw" />;
-    };
-    return out.map((l, i) => {
-      const [x, y] = pos[i];
-      if (l.kind === 'ang') return <text key={l.key} x={x} y={y} className={l.cls} textAnchor="middle" dominantBaseline="central">{l.t}</text>;
-      if (l.kind === 'ral') {
-        const P = l.A!, sx = l.sx!, tw = l.tw!;
-        const Q: Pt = [x - sx * tw / 2, y + RAL_FS / 2 + 2];          // початок полиці
-        const dx = Q[0] - P[0], dy = Q[1] - P[1], dd = Math.hypot(dx, dy) || 1;
-        return <g key={l.key} style={{ pointerEvents: 'none' }}>
-          <line x1={P[0]} y1={P[1]} x2={Q[0]} y2={Q[1]} className="fd-dl" />
-          <line x1={Q[0]} y1={Q[1]} x2={Q[0] + sx * tw} y2={Q[1]} className="fd-dl" />
-          {arrow(P, dx / dd, dy / dd, 'h')}
-          <text x={x} y={y} className={l.cls} textAnchor="middle" dominantBaseline="central" data-no-i18n>RAL</text>
-        </g>;
-      }
-      // розмірна лінія на відстані (текст − пів висоти) від сторони
-      const A = l.A!, B = l.B!, L = Math.hypot(B[0] - A[0], B[1] - A[1]);
-      const ux = (B[0] - A[0]) / L, uy = (B[1] - A[1]) / L;
-      const tn = (x - (A[0] + B[0]) / 2) * l.nx + (y - (A[1] + B[1]) / 2) * l.ny;
-      const dl = Math.max(6, tn - FS / 2 - 2);
-      const A2: Pt = [A[0] + l.nx * dl, A[1] + l.ny * dl], B2: Pt = [B[0] + l.nx * dl, B[1] + l.ny * dl];
-      const inside = L >= 16;
-      return <g key={l.key} style={{ pointerEvents: 'none' }}>
-        <line x1={A[0] + l.nx * 3} y1={A[1] + l.ny * 3} x2={A2[0] + l.nx * 3} y2={A2[1] + l.ny * 3} className="fd-dl" />
-        <line x1={B[0] + l.nx * 3} y1={B[1] + l.ny * 3} x2={B2[0] + l.nx * 3} y2={B2[1] + l.ny * 3} className="fd-dl" />
-        <line x1={inside ? A2[0] : A2[0] - ux * 9} y1={inside ? A2[1] : A2[1] - uy * 9} x2={inside ? B2[0] : B2[0] + ux * 9} y2={inside ? B2[1] : B2[1] + uy * 9} className="fd-dl" />
-        {inside ? <>{arrow(A2, ux, uy, 'a')}{arrow(B2, -ux, -uy, 'b')}</> : <>{arrow(A2, -ux, -uy, 'a')}{arrow(B2, ux, uy, 'b')}</>}
-        <text x={x} y={y} className={l.cls} textAnchor="middle" dominantBaseline="central" transform={`rotate(${l.rot} ${x} ${y})`}>{l.t}</text>
-      </g>;
-    });
+    const profile: [Pt, Pt][] = core.segs.map((_, i) => [S(pts[i]), S(pts[i + 1])]);
+    [hemSG, hemEG].forEach(g => { if (g) profile.push([S(g.a), S(g.b)], [S(g.fold), S(g.core)]); });
+    return layoutDims({ W, H, profile, points: still ? [] : pts.map(S), fs: FS, sides, angles, callouts });
   })();
   const hemArc = (g: NonNullable<ReturnType<typeof hemGeo>>, key: string) => {
     const P = S(g.fold), Q = S(g.core), b = scr(Math.atan2(g.bulge[1], g.bulge[0]));

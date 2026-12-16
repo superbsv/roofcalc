@@ -1775,6 +1775,7 @@ g:hover > .fd-pt, .fd-pt.on { fill: var(--fl-ink); stroke: var(--fl-ink); }
 .fd-dim.on { font-weight: 700; }
 .fd-dl { stroke: var(--fl-ink); stroke-width: .6; fill: none; }
 .fd-arw { fill: var(--fl-ink); }
+.fd-arc { stroke: var(--clr-text-3); stroke-width: .5; }
 .fd-ral { font: italic 400 10px var(--font-sans, sans-serif); fill: var(--fl-ink); letter-spacing: .03em; }
 .fd-still .fd-svg { background: transparent; border: 0; }
 .fl-paper .fd-svg { max-width: 100%; }
