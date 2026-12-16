@@ -523,7 +523,10 @@ export default function FlashingDraw({ e, onChange = NOP, hi = -1, setHi = NOP, 
         <button type="button" className="fd-tb" onClick={restart} title="Стерти і накреслити заново">⟲ Заново</button>
       </div>}
       <div className="fd-canvas" ref={wrapRef}>
-        <svg ref={svgRef} width={W || '100%'} height={H} tabIndex={still ? undefined : 0} className="fd-svg" style={{ cursor: cur, pointerEvents: still ? 'none' : undefined }}
+        <svg ref={svgRef} width={W || '100%'} height={H} tabIndex={still ? undefined : 0} className="fd-svg"
+          // бланк/PDF: креслення масштабується під ширину картки (не вилазить за рамку)
+          viewBox={still ? `0 0 ${W} ${H}` : undefined}
+          style={still ? { pointerEvents: 'none', width: '100%', maxWidth: W, height: 'auto' } : { cursor: cur }}
           onPointerDown={still ? undefined : onBgDown} onPointerMove={still ? undefined : onMove} onPointerLeave={() => setCursor(null)}
           onDoubleClick={() => { if (mode === 'draw') finishDraw(); }} onContextMenu={ev => ev.preventDefault()} onKeyDown={onKey}>
           {!still && <g>{grid}</g>}

@@ -1885,3 +1885,4 @@ g:hover > .fd-pt, .fd-pt.on { fill: var(--fl-ink); stroke: var(--fl-ink); }
 .kp-paper, .fl-paper { --fl-ink: #000; }
 .kp-paper .fd-ang, .fl-paper .fd-ang { fill: #000; }
 .kp-paper .kp-paper-warn { color: #000 !important; border-color: #000; }
+.fd-still { width: 100%; display: flex; justify-content: center; }
