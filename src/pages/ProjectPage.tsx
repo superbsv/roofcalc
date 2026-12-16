@@ -1359,7 +1359,10 @@ function Specification({ project, settings, slopes, material, items, projectId, 
     return Object.values(map);
   };
   // У специфікації з добірних елементів і комплектуючих — лише саморізи
-  const accItems = group(items.filter(i => i.type !== 'sheet' && /саморіз|саморез|самонаріз|шуруп|screw/i.test(i.name)));
+  // Саморіз 4.8×35 (для покриття) продається пачками по 250 шт — загальну кількість по проекту округляємо вгору до цілих пачок
+  const PACK: { re: RegExp; n: number }[] = [{ re: /4[.,]8\s*[×xх*]\s*35/i, n: 250 }];
+  const accItems = group(items.filter(i => i.type !== 'sheet' && /саморіз|саморез|самонаріз|шуруп|screw/i.test(i.name)))
+    .map(i => { const p = i.unit === 'шт' && PACK.find(p => p.re.test(i.name)); return p ? { ...i, quantity: Math.ceil(Number(i.quantity) / p.n - 1e-9) * p.n } : i; });
   const ct = calcTypeInfo(settings.calc_type);
 
   return (
