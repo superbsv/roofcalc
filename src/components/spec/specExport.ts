@@ -28,22 +28,17 @@ export async function specToPdf(paper: HTMLElement, name: string, asBlob = false
       if (el.matches('h2, h3, .kp-scheme-h, .kp-keep')) return;
       cuts.add(Math.round(el.getBoundingClientRect().bottom - top0));
     });
-    const scale = 2;
-    // html2canvas міряє базову лінію шрифту через <img> без класу; глобальне «img { display: block }» ламає замір —
-    // і текст у PDF зсувається вниз до лінії таблиці. На час знімка повертаємо таким img звичайне розміщення.
-    const fix = document.createElement('style');
-    fix.textContent = 'img:not([class]){display:inline!important}';
-    document.head.appendChild(fix);
-    let canvas: HTMLCanvasElement;
-    try { canvas = await html2canvas(clone, { scale, backgroundColor: '#FFFFFF', useCORS: true, logging: false }); }
-    finally { fix.remove(); }
-    const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    // Якість: кожна сторінка знімається окремо в 4× (≈480 dpi на A4) і вставляється без втрат (PNG),
+    // а не одним великим JPEG — шрифт і лінії креслень чіткі, а полотно не впирається в ліміти браузера (iOS)
+    const scale = 4;
+    const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
     const pw = pdf.internal.pageSize.getWidth(), ph = pdf.internal.pageSize.getHeight(), margin = 10;
-    const pxPerMm = canvas.width / (pw - margin * 2);                   // пікселі полотна на мм
-    const pageH = Math.floor((ph - margin * 2) * pxPerMm / scale);    // висота сторінки в CSS-пікселях
+    const mmPerPx = (pw - margin * 2) / W;                               // мм на CSS-піксель
+    const pageH = Math.floor((ph - margin * 2) / mmPerPx);               // висота сторінки в CSS-пікселях
     const sorted = Array.from(cuts).filter(y => y > 0).sort((a, b) => a - b);
-    const total = canvas.height / scale;
-    let y = 0, first = true;
+    const total = Math.ceil(clone.scrollHeight);
+    const pages: [number, number][] = [];
+    let y = 0;
     while (y < total - 1) {
       let end = Math.min(total, y + pageH);
       if (end < total) {
@@ -52,16 +47,30 @@ export async function specToPdf(paper: HTMLElement, name: string, asBlob = false
         for (const v of sorted) { if (v > lo && v <= hi) c = v; }
         if (c) end = c;
       }
-      const sh = Math.ceil((end - y) * scale);
-      const part = document.createElement('canvas');
-      part.width = canvas.width; part.height = sh;
-      const ctx = part.getContext('2d')!;
-      ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, part.width, part.height);
-      ctx.drawImage(canvas, 0, Math.round(y * scale), canvas.width, sh, 0, 0, canvas.width, sh);
-      if (!first) pdf.addPage();
-      pdf.addImage(part.toDataURL('image/jpeg', 0.92), 'JPEG', margin, margin, pw - margin * 2, sh / pxPerMm);
-      first = false; y = end;
+      pages.push([y, end]); y = end;
     }
+    // html2canvas міряє базову лінію шрифту через <img> без класу; глобальне «img { display: block }» ламає замір —
+    // і текст у PDF зсувається вниз до лінії таблиці. На час знімка повертаємо таким img звичайне розміщення.
+    const fix = document.createElement('style');
+    fix.textContent = 'img:not([class]){display:inline!important}';
+    document.head.appendChild(fix);
+    // «вікно» висотою зі сторінку: специфікація зсувається в ньому вгору, знімається лише видима частина
+    const win = document.createElement('div');
+    Object.assign(win.style, { position: 'fixed', left: '-10000px', top: '0', width: W + 'px', overflow: 'hidden', background: '#FFFFFF' });
+    document.body.appendChild(win);
+    Object.assign(clone.style, { position: 'relative', left: '0', top: '0' });
+    win.appendChild(clone);
+    try {
+      for (let i = 0; i < pages.length; i++) {
+        const [y0, y1] = pages[i];
+        win.style.height = (y1 - y0) + 'px';
+        clone.style.marginTop = -y0 + 'px';
+        const canvas = await html2canvas(win, { scale, backgroundColor: '#FFFFFF', useCORS: true, logging: false });
+        if (i) pdf.addPage();
+        pdf.addImage(canvas.toDataURL('image/png'), 'PNG', margin, margin, pw - margin * 2, (y1 - y0) * mmPerPx, undefined, 'FAST');
+        canvas.width = canvas.height = 0;   // звільняємо пам'ять одразу
+      }
+    } finally { fix.remove(); win.remove(); }
     if (asBlob) return pdf.output('blob');
     pdf.save(fileSafe(name) + '.pdf');
   } finally { clone.remove(); }

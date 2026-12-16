@@ -89,7 +89,7 @@ async function schemeImage(sl: SlopeForImage, pal: Record<string, string>): Prom
 }
 
 /** Схема одного ската для специфікації: PNG (data URL) — друкується і йде в PDF; null — скат не розраховано */
-export async function slopeSchemePng(sl: SlopeForImage, width = 1400): Promise<string | null> {
+export async function slopeSchemePng(sl: SlopeForImage, width = 3000): Promise<string | null> {
   const img = await schemeImage(sl, lightPalette());
   if (!img) return null;
   const h = Math.round(width * img.height / img.width);
