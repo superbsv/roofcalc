@@ -149,6 +149,7 @@ export interface Project {
 export type CalcType = 'tile' | 'piece' | 'profile' | 'falts' | 'sheet' | 'siding' | 'sandwich';
 export type CalcMode = 'order' | 'stock1' | 'stock2' | 'stock3';
 export interface ProjectSettings {
+  recalc_pending?: boolean;  // автозбереження під час змін на вкладці «Матеріал» — скати ще не перераховані
   calc_type?: CalcType;
   material_id?: number;
   order_no?: string; order_date?: string;

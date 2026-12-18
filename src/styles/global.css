@@ -1887,3 +1887,5 @@ g:hover > .fd-pt, .fd-pt.on { fill: var(--fl-ink); stroke: var(--fl-ink); }
 .kp-paper .fd-ang, .fl-paper .fd-ang { fill: #000; }
 .kp-paper .kp-paper-warn { color: #000 !important; border-color: #000; }
 .fd-still { width: 100%; display: flex; justify-content: center; }
+.kp-autosave { margin-left: 10px; font-size: 11px; color: var(--clr-text-muted, #6b7280); white-space: nowrap; }
+.kp-autosave.err { color: #c0392b; }

@@ -71,6 +71,12 @@ function Thumb({ pts, w = 46, h = 30 }: { pts: Point[]; w?: number; h?: number }
   return <svg width={w} height={h} aria-hidden="true"><polygon points={path} fill="none" stroke="var(--clr-brand)" strokeWidth="1.6" /></svg>;
 }
 
+// «відбиток» того, що автозбереження пише на сервер: параметри проекту + реквізити
+const autoSig = (st: ProjectSettings, info: { name: string; client_name: string; client_phone: string; object_address: string }) => {
+  const { recalc_pending, ...rest } = st; // eslint-disable-line @typescript-eslint/no-unused-vars
+  return JSON.stringify([rest, info]);
+};
+
 export default function ProjectPage({ projectId, onOpenFlashing }: Props) {
   const theme = useTheme();
   const [project, setProject] = useState<Project | null>(null);
@@ -79,6 +85,8 @@ export default function ProjectPage({ projectId, onOpenFlashing }: Props) {
   const [accessories, setAccessories] = useState<AccessoryType[]>([]);
   const [specItems, setSpecItems] = useState<SpecItem[]>([]);
   const [settings, setSettings] = useState<ProjectSettings>({});
+  const savedRef = useRef('');            // що востаннє збережено на сервері (для автозбереження)
+  const pendingRef = useRef(false);       // є автозбережені, але ще не застосовані до скатів зміни «Матеріалу»
   const [info, setInfo] = useState({ name: '', client_name: '', client_phone: '', object_address: '' });
   const [clients, setClients] = useState<Client[]>([]);
   const loadClients = () => { if (!clients.length) clientsApi.list().then(d => setClients(d.clients)).catch(() => {}); };
@@ -181,7 +189,11 @@ export default function ProjectPage({ projectId, onOpenFlashing }: Props) {
         });
         setSlopes(p.slopes);
         setActiveId(p.slopes[0]?.id ?? null);
-        setStep(!st.calc_type ? 'order' : !st.material_id ? 'material' : 'slope');
+        savedRef.current = autoSig(st, { name: p.project.name || '', client_name: p.project.client_name || '', client_phone: p.project.client_phone || '', object_address: p.project.object_address || '' });
+        // минулого разу зміни на «Матеріалі» автозбереглись, а скати не встигли перерахуватись — відкриваємо «Матеріал»,
+        // і при виході з нього всі скати перерахуються
+        pendingRef.current = !!st.recalc_pending && !!st.material_id;
+        setStep(!st.calc_type ? 'order' : !st.material_id || pendingRef.current ? 'material' : 'slope');
         setLoaded(true);
       } catch (e: any) { setError(e.message); }
     })();
@@ -204,8 +216,44 @@ export default function ProjectPage({ projectId, onOpenFlashing }: Props) {
     setSettings(next);
     const r = await projectsApi.update(projectId, { ...extra, settings: next });
     setProject(r.project);
+    savedRef.current = autoSig(next, info);
     return next;
   };
+
+  // ---------- Автозбереження: реквізити і параметри проекту зберігаються самі (через 3 с після зміни і
+  // щонайменше раз на 30 с), а також при закритті/згортанні вкладки — щоб вимкнення світла не з'їло роботу.
+  // Скати (контури, вирізи, розрахунки) і так пишуться на сервер одразу при кожній зміні.
+  const [autoState, setAutoState] = useState<{ at?: Date; busy?: boolean; err?: boolean }>({});
+  const autoRef = useRef<() => Promise<void>>(async () => undefined);
+  autoRef.current = async () => {
+    if (!loaded || busy) return;
+    const st: ProjectSettings = { ...settings, recalc_pending: step === 'material' && (matTouched() || pendingRef.current) ? true : undefined };
+    if (!st.recalc_pending) delete st.recalc_pending;
+    const sig = autoSig(st, info);
+    if (sig === savedRef.current) return;
+    setAutoState(a => ({ ...a, busy: true }));
+    try {
+      await projectsApi.update(projectId, {
+        settings: st, ...(info.name.trim() ? { name: info.name.trim() } : {}),
+        client_name: info.client_name, client_phone: info.client_phone, object_address: info.object_address,
+      });
+      savedRef.current = sig;
+      setAutoState({ at: new Date() });
+    } catch { setAutoState(a => ({ ...a, busy: false, err: true })); }
+  };
+  useEffect(() => {
+    if (!loaded) return;
+    const t = setTimeout(() => autoRef.current(), 3000);
+    return () => clearTimeout(t);
+  }, [settings, info, loaded]);
+  useEffect(() => {
+    const iv = setInterval(() => autoRef.current(), 30000);
+    const flush = () => { if (document.visibilityState === 'hidden') autoRef.current(); };
+    const bye = () => { autoRef.current(); };
+    document.addEventListener('visibilitychange', flush);
+    window.addEventListener('pagehide', bye);
+    return () => { clearInterval(iv); document.removeEventListener('visibilitychange', flush); window.removeEventListener('pagehide', bye); };
+  }, []);
 
   const replaceSlope = (s: Slope) => setSlopes(prev => prev.map(x => x.id === s.id ? { ...x, ...s } : x));
 
@@ -280,13 +328,14 @@ export default function ProjectPage({ projectId, onOpenFlashing }: Props) {
   };
   const sigRef = useRef<string>('');
   useEffect(() => { if (step === 'material') sigRef.current = matSig(); }, [step]); // eslint-disable-line react-hooks/exhaustive-deps
-  const matTouched = () => step === 'material' && !!sigRef.current && sigRef.current !== matSig();
+  const matTouched = () => step === 'material' && (pendingRef.current || (!!sigRef.current && sigRef.current !== matSig()));
   const materialChanged = () => !!material && (slopes.some(s => s.material_profile_id !== material.id) || matTouched());
   const materialNext = (to: Step = 'slope') => run('apply', async () => {
     const force = matTouched();   // будь-яка зміна на вкладці — перерахувати всі скати
     if (!material) return;
     const prevRound = (project?.settings as ProjectSettings | undefined)?.round_step ?? null;
-    const st = await saveSettings({});
+    const st = await saveSettings({ recalc_pending: undefined });
+    pendingRef.current = false;
     const roundChanged = prevRound !== (st.round_step ?? null); // інше округлення — перерахувати всі скати
     const body: Partial<Slope> = {
       material_profile_id: material.id, eave_overhang: st.k ?? 0, ridge_gap: st.pk ?? 0, calc_mode: modeOf(st),
@@ -613,6 +662,9 @@ export default function ProjectPage({ projectId, onOpenFlashing }: Props) {
         })}
         <div className="kp-steps-meta">
           {project?.name}{ct ? ` · ${ct.label}` : ''}{material ? ` · ${material.name}` : ''}
+          <span className={'kp-autosave' + (autoState.err ? ' err' : '')} title="Проект зберігається автоматично">
+            {autoState.busy ? 'Збереження…' : autoState.err ? '⚠ Не вдалося зберегти — перевірте інтернет' : autoState.at ? `✓ Збережено ${autoState.at.toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' })}` : ''}
+          </span>
         </div>
       </nav>
 
