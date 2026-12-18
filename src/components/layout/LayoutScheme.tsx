@@ -285,6 +285,34 @@ export default function LayoutScheme({ calcResult, polygonPoints: rawPolygon, ho
   // Ліва межа повного листа: нахлест виходить у бік, протилежний напрямку укладки
   const fullX = (p: SheetPlacement) => p.x + (p.offset_x ?? 0) - (p.lap === 'left' ? p.full_width - p.useful_width : 0);
   const rectOf = (p: SheetPlacement, len: number) => ({ x: fullX(p), y: p.y + (p.offset_y ?? 0), w: p.full_width, h: len });
+  // Підпис листа — посередині найбільшої частини листа, не закритої вирізами (вікно, димар…)
+  const holeBoxes = useMemo(() => holes.filter(h => h.length >= 3).map(h => {
+    const xs = h.map(q => q[0]), ys = h.map(q => q[1]);
+    return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+  }), [holes]);
+  const freeSpan = (r0: { x: number; y: number; w: number; h: number }) => {
+    // лише частина листа в межах ската (лист вище конька / нижче карниза підпису не дає)
+    const mx = r0.x + r0.w / 2, ys: number[] = [];
+    polygonPoints.forEach((q, i) => {
+      const n = polygonPoints[(i + 1) % polygonPoints.length];
+      if ((q[0] <= mx) !== (n[0] <= mx) && n[0] !== q[0]) ys.push(q[1] + (mx - q[0]) * (n[1] - q[1]) / (n[0] - q[0]));
+    });
+    let r = r0;
+    if (ys.length >= 2) {
+      const lo = Math.max(r0.y, Math.min(...ys)), hi = Math.min(r0.y + r0.h, Math.max(...ys));
+      if (hi - lo > r0.h * 0.15) r = { ...r0, y: lo, h: hi - lo };
+    }
+    const cx0 = r.x + r.w * 0.2, cx1 = r.x + r.w * 0.8;   // смуга, де стоїть підпис
+    const cuts = holeBoxes.filter(b => b.x0 < cx1 && b.x1 > cx0 && b.y0 < r.y + r.h && b.y1 > r.y)
+      .map(b => [Math.max(r.y, b.y0), Math.min(r.y + r.h, b.y1)] as [number, number]).sort((a, b) => a[0] - b[0]);
+    if (!cuts.length) return { c: r.y + r.h / 2, len: r.h };
+    let best = { c: r.y + r.h / 2, len: 0 }, from = r.y;
+    for (const [a, b] of [...cuts, [r.y + r.h, r.y + r.h] as [number, number]]) {
+      if (a - from > best.len) best = { c: (from + a) / 2, len: a - from };
+      from = Math.max(from, b);
+    }
+    return best.len > 0 ? best : { c: r.y + r.h / 2, len: r.h };
+  };
 
   const [placements, setPlacements]   = useState<SheetPlacement[]>(() => calcResult.placements.map(p => ({ ...p })));
   const [layoutOffset, setLayoutOffset] = useState(0);
@@ -1051,6 +1079,9 @@ export default function LayoutScheme({ calcResult, polygonPoints: rawPolygon, ho
               const w  = rr.w * scale;
               const h  = rr.h * scale;
               const color = sheetColor(p, isSel);
+              // місце для підпису: вільна від вирізів частина листа (cy — центр, h — її висота на екрані)
+              const fs = freeSpan(rr);
+              const cy = ty(fs.c), hl = fs.len * scale;
               return (
                 <g key={p.sheet_number} onClick={e=>handleSheetClick(e,p.sheet_number)} style={{cursor:'pointer'}}>
                   <rect x={x1} y={y1-h} width={w} height={h}
@@ -1065,16 +1096,16 @@ export default function LayoutScheme({ calcResult, polygonPoints: rawPolygon, ho
                       fill="#16A34A" fillOpacity={0.22} stroke="#16A34A" strokeOpacity={0.6} strokeWidth={0.6} pointerEvents="none" />
                   ))}
                   {/* довжина підписується на кожному листі; на короткому — дрібнішим шрифтом, щоб влізла */}
-                  {labels === 'h' && h>6 && w>14 && <text x={x1+w/2} y={y1-h/2} textAnchor="middle" dominantBaseline="middle" transform={tt(x1+w/2, y1-h/2)}
-                    fill={isSel?COLORS.selected:COLORS.text} fontSize={horiz ? Math.max(5, Math.min(12, w*0.75, h/3.2)) : Math.max(6, Math.min(13, Math.max(h/4, 9), h*0.8, w/3.2))} fontWeight="600">
+                  {labels === 'h' && hl>6 && w>14 && <text x={x1+w/2} y={cy} textAnchor="middle" dominantBaseline="middle" transform={tt(x1+w/2, cy)}
+                    fill={isSel?COLORS.selected:COLORS.text} fontSize={horiz ? Math.max(5, Math.min(12, w*0.75, hl/3.2)) : Math.max(6, Math.min(13, Math.max(hl/4, 9), hl*0.8, w/3.2))} fontWeight="600">
                     {(length/1000).toFixed(3)}
                   </text>}
-                  {labels === 'v' && !horiz && h>14 && w>6 && <text x={x1+w/2} y={y1-h/2} textAnchor="middle" dominantBaseline="middle"
-                    transform={`rotate(-90 ${x1+w/2} ${y1-h/2})`}
-                    fill={isSel?COLORS.selected:COLORS.text} fontSize={Math.max(5, Math.min(14, w/2.2, h/3.2))} fontWeight="600">
+                  {labels === 'v' && !horiz && hl>14 && w>6 && <text x={x1+w/2} y={cy} textAnchor="middle" dominantBaseline="middle"
+                    transform={`rotate(-90 ${x1+w/2} ${cy})`}
+                    fill={isSel?COLORS.selected:COLORS.text} fontSize={Math.max(5, Math.min(14, w/2.2, hl/3.2))} fontWeight="600">
                     {(length/1000).toFixed(3)}
                   </text>}
-                  {labels === 'h' && !horiz && h>30 && w>20 && <text x={x1+w/2} y={y1-h/2+14} textAnchor="middle" dominantBaseline="middle"
+                  {labels === 'h' && !horiz && hl>30 && w>20 && <text x={x1+w/2} y={cy+14} textAnchor="middle" dominantBaseline="middle"
                     fill={isSel?COLORS.selected:COLORS.text} fontSize={8} opacity={0.7}>
                     №{p.sheet_number}
                   </text>}
