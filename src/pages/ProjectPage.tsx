@@ -1496,13 +1496,23 @@ function Specification({ project, settings, slopes, material, items, projectId, 
 
         {lenRows.length > 0 && (
           <div className="kp-lens">
-            <table className="kp-table kp-lens-col">
-              <thead><tr><th>Довжина, м</th><th>К-сть, шт</th></tr></thead>
-              <tbody>
-                {lenRows.map(([l, c]) => <tr key={l}><td>{m3(l)}</td><td>{c}</td></tr>)}
-                <tr className="tr-total"><td>Всього</td><td>{lenRows.reduce((a, r) => a + r[1], 0)}</td></tr>
-              </tbody>
-            </table>
+            {/* багато довжин — кілька колонок поруч (до 4), щоб не тягнути одну довгу колонку з порожнечею праворуч */}
+            <div className="kp-lens-cols">
+              {(() => {
+                const per = lenRows.length <= 12 ? lenRows.length : Math.max(8, Math.ceil(lenRows.length / 4));
+                const chunks: number[][][] = [];
+                for (let i = 0; i < lenRows.length; i += per) chunks.push(lenRows.slice(i, i + per));
+                return chunks.map((ch, ci) => (
+                  <table key={ci} className="kp-table kp-lens-col">
+                    <thead><tr><th>Довжина, м</th><th>К-сть, шт</th></tr></thead>
+                    <tbody>
+                      {ch.map(([l, c]) => <tr key={l}><td>{m3(l)}</td><td>{c}</td></tr>)}
+                      {ci === chunks.length - 1 && <tr className="tr-total"><td>Всього</td><td>{lenRows.reduce((a, r) => a + r[1], 0)}</td></tr>}
+                    </tbody>
+                  </table>
+                ));
+              })()}
+            </div>
             <div className="kp-paper-line">Погонних метрів: <b>{f2(tot.pm, 3)}</b></div>
           </div>
         )}
