@@ -69,7 +69,7 @@ async function schemeImage(sl: SlopeForImage, pal: Record<string, string>): Prom
   try {
     root.render(React.createElement(LayoutScheme, {
       calcResult: res, polygonPoints: sl.polygon_points || [], holes: sl.holes || [], slopeName: sl.name,
-      jointY: res.joint_y_mm ?? null, waveStep: res.wave_step_mm ?? 0,
+      jointY: res.joint_y_mm ?? null, waveStep: res.wave_step_mm ?? 0, sideLetters: true,
     } as any));
     await new Promise(r => setTimeout(r, 120));   // рендер + переклад інтерфейсу (MutationObserver)
     // схема — найбільший SVG (інші — дрібні іконки кнопок)

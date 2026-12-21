@@ -7,6 +7,7 @@
 // - горизонтальний зсув = повна перегенерація
 // ============================================
 
+import { sideLetter } from '../roof/templates';
 import React, { useState, useMemo, useRef, useCallback, useEffect, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Point as ApiPoint } from '../../api/client';
@@ -63,6 +64,7 @@ function stampErr(len: number, t?: TechCfg): string | null {
 }
 
 interface Props {
+  sideLetters?: boolean;   // підписати сторони ската літерами a, b, c… (схеми для специфікації і картинок)
   calcResult: CalcResult;
   polygonPoints: Point[];
   holes?: Point[][];
@@ -262,7 +264,7 @@ function sheetState(x: number, y: number, len: number, usefulWidth: number, poly
   return 'full';
 }
 
-export default function LayoutScheme({ calcResult, polygonPoints: rawPolygon, holes: rawHoles = [], slopeName, onUpdate, jointY, jointRange, onJointChange, jointStep = 1, shiftX = 0, onShiftX, onReset, splitForced = false, onForceSplit, rowsDiv = 0, rowLen = 0, onRowsDiv, vShift = 0, onVShift, waveStep = 0, sheetEdits, onEdits, shiftPanelTarget, overlay, onOptimize }: Props) {
+export default function LayoutScheme({ calcResult, polygonPoints: rawPolygon, holes: rawHoles = [], slopeName, onUpdate, jointY, jointRange, onJointChange, jointStep = 1, shiftX = 0, onShiftX, onReset, splitForced = false, onForceSplit, rowsDiv = 0, rowLen = 0, onRowsDiv, vShift = 0, onVShift, waveStep = 0, sheetEdits, onEdits, shiftPanelTarget, overlay, onOptimize, sideLetters = false }: Props) {
   // Горизонтальний сайдинг: уся логіка працює в системі движка (x ↔ y), а схема показується повернутою
   const horiz = (calcResult as any).orientation === 'h';
   const polygonPoints = useMemo(() => horiz ? rawPolygon.map(([a, b]) => [b, a] as Point) : rawPolygon, [horiz, rawPolygon]);
@@ -1143,6 +1145,30 @@ export default function LayoutScheme({ calcResult, polygonPoints: rawPolygon, ho
               </g>
             );
           })}
+
+          {/* літери сторін (a, b, c…) — як у параметрах ската під схемою; ставляться зовні контуру */}
+          {sideLetters && polygonPoints.length >= 3 && (() => {
+            const P = polygonPoints.map(q => [tx(q[0]), ty(q[1])] as Point);
+            const inside = (x: number, y: number) => {
+              let c = false;
+              for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+                const [xi, yi] = P[i], [xj, yj] = P[j];
+                if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c;
+              }
+              return c;
+            };
+            return P.map((a, i) => {
+              const b = P[(i + 1) % P.length];
+              const ex = b[0] - a[0], ey = b[1] - a[1], L = Math.hypot(ex, ey);
+              if (L < 4) return null;
+              let nx = ey / L, ny = -ex / L;
+              const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+              if (inside(mx + nx * 3, my + ny * 3)) { nx = -nx; ny = -ny; }
+              const x = mx + nx * 13, y = my + ny * 13 + 4;
+              return <text key={`side${i}`} x={x} y={y} transform={tt(x, y)} textAnchor="middle" fontSize="14" fontWeight="700" fontStyle="italic"
+                fill={COLORS.text} stroke={COLORS.bg} strokeWidth="3" style={{ paintOrder: 'stroke' }} pointerEvents="none">{sideLetter(i)}</text>;
+            });
+          })()}
 
           </g>
           {rubberBand && (

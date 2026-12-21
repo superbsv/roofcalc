@@ -1891,3 +1891,4 @@ g:hover > .fd-pt, .fd-pt.on { fill: var(--fl-ink); stroke: var(--fl-ink); }
 .kp-autosave.err { color: #c0392b; }
 .kp-lens-cols { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; }
 .kp-lens-cols .kp-lens-col { min-width: 0; width: 190px; margin: 0; }
+.kp-scheme-params > div { min-width: 0; }
