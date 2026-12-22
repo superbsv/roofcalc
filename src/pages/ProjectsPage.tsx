@@ -33,10 +33,14 @@ export default function ProjectsPage({ onOpenProject }: Props) {
   const [creating, setCreating] = useState(false);
   const [error,    setError]    = useState('');
 
-  const load = async (q?: string) => {
+  const PER = 50;   // проектів на сторінку (максимум сервера)
+  const [page, setPage] = useState(1);
+  const pages = Math.max(1, Math.ceil(total / PER));
+  const load = async (q?: string, pg = 1) => {
     setLoading(true);
+    setPage(pg);
     try {
-      const res = await projectsApi.list(q ? { search: q } : {});
+      const res = await projectsApi.list({ ...(q ? { search: q } : {}), page: String(pg), limit: String(PER) });
       setProjects(res.data);
       setTotal(res.total);
     } catch (e: any) { setError(e.message); }
@@ -183,6 +187,15 @@ export default function ProjectsPage({ onOpenProject }: Props) {
             </tbody>
           </table>
         </div>
+        {pages > 1 && (
+          <div className="prj-pager">
+            <button className="btn btn-secondary btn-sm" disabled={page <= 1 || loading} onClick={() => load(search, page - 1)}>‹ Новіші</button>
+            {Array.from({ length: pages }, (_, i) => i + 1).map(n => (
+              <button key={n} className={'btn btn-sm ' + (n === page ? 'btn-primary' : 'btn-secondary')} disabled={loading} onClick={() => load(search, n)}>{n}</button>
+            ))}
+            <button className="btn btn-secondary btn-sm" disabled={page >= pages || loading} onClick={() => load(search, page + 1)}>Старіші ›</button>
+          </div>
+        )}
       </div>
 
     </div>
