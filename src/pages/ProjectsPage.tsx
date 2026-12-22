@@ -33,7 +33,7 @@ export default function ProjectsPage({ onOpenProject }: Props) {
   const [creating, setCreating] = useState(false);
   const [error,    setError]    = useState('');
 
-  const PER = 50;   // проектів на сторінку (максимум сервера)
+  const PER = 20;   // проектів на сторінку
   const [page, setPage] = useState(1);
   const pages = Math.max(1, Math.ceil(total / PER));
   const load = async (q?: string, pg = 1) => {
@@ -194,6 +194,7 @@ export default function ProjectsPage({ onOpenProject }: Props) {
               <button key={n} className={'btn btn-sm ' + (n === page ? 'btn-primary' : 'btn-secondary')} disabled={loading} onClick={() => load(search, n)}>{n}</button>
             ))}
             <button className="btn btn-secondary btn-sm" disabled={page >= pages || loading} onClick={() => load(search, page + 1)}>Старіші ›</button>
+            <span className="prj-pager-info">{`Сторінка ${page} з ${pages}`}</span>{/* i18n-ignore (tpl) */}
           </div>
         )}
       </div>
